@@ -3,7 +3,6 @@ import { useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   Camera,
   Clapperboard,
   Heart,
