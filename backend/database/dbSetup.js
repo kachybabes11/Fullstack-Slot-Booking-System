@@ -291,6 +291,8 @@ export async function ensureDatabase() {
       reconciliation_status TEXT
         NOT NULL DEFAULT 'not_required',
 
+      reconciliation_reason TEXT,
+
       reconciliation_attempts INTEGER
         NOT NULL DEFAULT 0,
 
@@ -303,6 +305,57 @@ export async function ensureDatabase() {
 
       updated_at TIMESTAMPTZ DEFAULT now()
     );
+  `);
+
+  await db.query(`
+    ALTER TABLE payments
+      ADD COLUMN IF NOT EXISTS reconciliation_reason TEXT;
+  `);
+
+  await db.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'payments_hold_token_fkey'
+          AND conrelid = 'payments'::regclass
+      ) THEN
+        ALTER TABLE payments
+          ADD CONSTRAINT payments_hold_token_fkey
+          FOREIGN KEY (hold_token)
+          REFERENCES booking_holds(hold_token)
+          ON DELETE SET NULL
+          NOT VALID;
+      END IF;
+    END
+    $$;
+  `);
+
+  await db.query(`
+    WITH ranked_pending_attempts AS (
+      SELECT
+        id,
+        ROW_NUMBER() OVER (
+          PARTITION BY hold_token
+          ORDER BY created_at DESC, id DESC
+        ) AS attempt_rank
+      FROM payments
+      WHERE status = 'pending'
+        AND reconciliation_status <> 'manual_review'
+        AND hold_token IS NOT NULL
+    )
+    UPDATE payments AS payment
+    SET
+      reconciliation_status = 'manual_review',
+      reconciliation_reason = COALESCE(
+        payment.reconciliation_reason,
+        'Multiple pending payment attempts exist for this booking hold.'
+      ),
+      updated_at = NOW()
+    FROM ranked_pending_attempts AS ranked
+    WHERE payment.id = ranked.id
+      AND ranked.attempt_rank > 1;
   `);
 
   /*
@@ -338,6 +391,14 @@ export async function ensureDatabase() {
   await db.query(`
     CREATE INDEX IF NOT EXISTS idx_payments_reconciliation
     ON payments(reconciliation_status);
+  `);
+
+  await db.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_one_pending_attempt_per_hold
+    ON payments(hold_token)
+    WHERE status = 'pending'
+      AND reconciliation_status <> 'manual_review'
+      AND hold_token IS NOT NULL;
   `);
 
   await db.query(`

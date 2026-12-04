@@ -10,6 +10,7 @@ import packages from "./packages.js";
 import hourlyPackages from "./hourlyPackages.js";
 import corporatePackages from "./corporatePackages.js";
 import bookingRules from "./bookingRules.js";
+import { safeErrorDetails } from "../utils/safeErrorDetails.js";
 
 async function seed() {
   try {
@@ -35,7 +36,7 @@ async function seed() {
 
     console.log("Database seed completed successfully.");
   } catch (error) {
-    console.error("Database seed failed:", error);
+    console.error("Database seed failed.", safeErrorDetails(error));
     process.exitCode = 1;
   } finally {
     const cleanupResults = await Promise.allSettled([
@@ -45,7 +46,7 @@ async function seed() {
 
     for (const result of cleanupResults) {
       if (result.status === "rejected") {
-        console.error("Database cleanup failed:", result.reason);
+        console.error("Database cleanup failed.", safeErrorDetails(result.reason));
         process.exitCode = 1;
       }
     }

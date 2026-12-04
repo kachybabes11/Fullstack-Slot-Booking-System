@@ -18,7 +18,7 @@ async function getSetting(client, key, defaultValue) {
 
 export async function assertSlotAvailable(
   client,
-  { bookingDate, startTime, endTime },
+  { bookingDate, startTime, endTime, excludeHoldToken = null },
 ) {
   const today = new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(bookingDate || "")) || String(bookingDate) < today) {
@@ -93,8 +93,9 @@ export async function assertSlotAvailable(
           AND expires_at > NOW()
           AND start_time < $3
           AND end_time > $2
+          AND ($4::TEXT IS NULL OR hold_token <> $4)
       `,
-    [bookingDate, startTime, endTime],
+    [bookingDate, startTime, endTime, excludeHoldToken],
   );
 
   const concurrentCount =
@@ -170,9 +171,10 @@ export async function assertSlotAvailable(
               OR
               $3 + ($4 || ' minutes')::interval <= start_time
             )
+            AND ($5::TEXT IS NULL OR hold_token <> $5)
         ) AS conflict
       `,
-    [bookingDate, startTime, endTime, bufferMinutes],
+    [bookingDate, startTime, endTime, bufferMinutes, excludeHoldToken],
   );
 
   if (holdBufferResult.rows[0].conflict) {

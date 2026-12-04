@@ -4,7 +4,7 @@
   "description": "",
   "main": "backend/server.js",
   "scripts": {
-    "test": "node --test backend/test/api.test.js backend/test/authToken.test.js backend/test/adminAccess.test.js",
+    "test": "node --test backend/test/api.test.js backend/test/authToken.test.js backend/test/adminAccess.test.js backend/test/paymentLifecycle.test.js",
     "dev": "node --watch backend/server.js",
     "build": "npm ci --prefix frontend --include=dev && npm run build --prefix frontend",
     "start": "node backend/server.js",

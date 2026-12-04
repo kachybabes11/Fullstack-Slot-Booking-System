@@ -1,3 +1,5 @@
+import { safeErrorDetails } from "../utils/safeErrorDetails.js";
+
 export function notFoundHandler(req, res) {
   return res.status(404).json({
     success: false,
@@ -10,7 +12,7 @@ export function appErrorHandler(err, req, res, next) {
     return next(err);
   }
 
-  console.error("[AppError]", err);
+  console.error("[AppError]", safeErrorDetails(err));
 
   const requestedStatus = Number(err?.statusCode || err?.status);
   const statusCode =

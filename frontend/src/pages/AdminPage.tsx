@@ -50,10 +50,25 @@ interface AdminBooking {
   total_amount: number;
 }
 
+interface AdminPaymentReview {
+  id: string | number;
+  payment_reference: string;
+  paystack_transaction_id: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  reconciliation_status: string;
+  reconciliation_reason: string | null;
+  customer_name: string | null;
+  customer_email: string | null;
+  booking_reference: string | null;
+}
+
 interface AdminDashboardData {
   stats: AdminStats;
   activeHolds: AdminHold[];
   adminRows: AdminBooking[];
+  paymentReviewRows: AdminPaymentReview[];
   adminPackages: PackageOption[];
   maxHourlyBookingHours: number;
   bookingBufferMinutes: number;
@@ -456,6 +471,7 @@ export default function AdminPage() {
       <nav className="admin-anchor-nav" aria-label="Admin dashboard sections">
         <a href="#overview">Overview</a>
         <a href="#bookings">Bookings</a>
+        <a href="#payments">Payment review</a>
         <a href="#holds">Temporary holds</a>
         <a href="#packages">Packages</a>
       </nav>
@@ -533,6 +549,57 @@ export default function AdminPage() {
             {previewMode
               ? "Live booking records will appear here after administrator sign-in."
               : "No confirmed or paid bookings yet."}
+          </p>
+        )}
+      </section>
+
+      <section id="payments" className="admin-section admin-panel">
+        <div className="admin-section-head">
+          <div>
+            <span className="eyebrow">Payment reconciliation</span>
+            <h2>Payments needing review</h2>
+          </div>
+          {dashboard && (
+            <span className="admin-count">{dashboard.paymentReviewRows.length}</span>
+          )}
+        </div>
+        <p className="admin-section-description">
+          Check these transactions in Paystack and resolve any duplicate charges,
+          disputes, reversals, or paid bookings that need manual attention.
+        </p>
+        {dashboard?.paymentReviewRows.length ? (
+          <div className="admin-booking-list">
+            {dashboard.paymentReviewRows.map((payment) => (
+              <article className="admin-booking-row" key={payment.id}>
+                <div>
+                  <strong>{payment.payment_reference}</strong>
+                  <span>
+                    {payment.customer_name || "Customer"} ·{" "}
+                    {payment.customer_email || "No email recorded"}
+                  </span>
+                </div>
+                <div>
+                  <strong>{formatNaira(payment.amount)}</strong>
+                  <span>
+                    {payment.status} · {payment.reconciliation_status}
+                  </span>
+                </div>
+                <div>
+                  <strong>
+                    {payment.booking_reference || "No confirmed booking"}
+                  </strong>
+                  <span>
+                    {payment.reconciliation_reason || "Manual review required"}
+                  </span>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="admin-empty">
+            {dashboardQuery.isLoading
+              ? "Loading payment review items…"
+              : "No payments currently need manual review."}
           </p>
         )}
       </section>

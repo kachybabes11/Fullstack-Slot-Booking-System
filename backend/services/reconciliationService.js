@@ -1,142 +1,152 @@
-// api/services/reconciliationService.js
-
 import db from "../config/db.js";
+import { processPaymentCallback } from "./paymentService.js";
+import { safeErrorDetails } from "../utils/safeErrorDetails.js";
 
-import { verifyPaystackTransaction } from "./paymentService.js";
-
-import { processSuccessfulPayment } from "./paymentService.js";
-
-export async function reconcilePendingPayments() {
-  const result = await db.query(
+async function markUnresolvedPaymentsForReview() {
+  await db.query(
     `
-        SELECT *
+      UPDATE payments
+      SET
+        reconciliation_status = 'manual_review',
+        reconciliation_reason = COALESCE(
+          reconciliation_reason,
+          'Payment verification remained unresolved for 24 hours.'
+        ),
+        updated_at = NOW()
+      WHERE status = 'pending'
+        AND reconciliation_status <> 'manual_review'
+        AND created_at <= NOW() - INTERVAL '24 hours'
+    `,
+  );
+}
+
+async function claimPendingPayments() {
+  const client = await db.connect();
+
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      `
+        SELECT id, payment_reference, reconciliation_attempts
         FROM payments
-        WHERE
-          (
-            status = 'pending'
-            OR reconciliation_status = 'pending'
+        WHERE status = 'pending'
+          AND reconciliation_status <> 'manual_review'
+          AND (
+            reconciliation_status <> 'processing'
+            OR last_reconciliation_at < NOW() - INTERVAL '10 minutes'
           )
-          AND created_at >
-              NOW() - INTERVAL '24 hours'
         ORDER BY created_at ASC
         LIMIT 100
+        FOR UPDATE SKIP LOCKED
       `,
-  );
+    );
 
-  for (const payment of result.rows) {
-    try {
-      await db.query(
+    if (result.rows.length) {
+      await client.query(
         `
           UPDATE payments
           SET
-            reconciliation_status =
-              'processing',
-
-            reconciliation_attempts =
-              reconciliation_attempts + 1,
-
-            last_reconciliation_at =
-              NOW(),
-
+            reconciliation_status = 'processing',
+            reconciliation_attempts = reconciliation_attempts + 1,
+            last_reconciliation_at = NOW(),
             updated_at = NOW()
-
-          WHERE id = $1
+          WHERE id = ANY($1::BIGINT[])
         `,
-        [payment.id],
+        [result.rows.map(({ id }) => id)],
       );
+    }
 
-      const transaction = await verifyPaystackTransaction(
-        payment.payment_reference,
-      );
+    await client.query("COMMIT");
+    return result.rows;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      console.error("Could not roll back payment reconciliation claim.");
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
-      /*
-       * Payment did NOT succeed.
-       */
+export async function reconcilePendingPayments() {
+  await markUnresolvedPaymentsForReview();
+  const pendingPayments = await claimPendingPayments();
 
-      if (transaction.status !== "success") {
+  for (const payment of pendingPayments) {
+    try {
+      const result = await processPaymentCallback(payment.payment_reference);
+
+      if (result.success && result.requiresManualReview) {
+        continue;
+      }
+
+      if (result.success && result.booking) {
         await db.query(
           `
             UPDATE payments
             SET
-              reconciliation_status =
-                'not_required',
-
+              reconciliation_status = 'reconciled',
+              reconciliation_reason = NULL,
               updated_at = NOW()
-
             WHERE id = $1
+              AND status = 'successful'
+              AND reconciliation_status <> 'manual_review'
           `,
           [payment.id],
         );
-
         continue;
       }
 
-      /*
-       * Amount must still match.
-       */
-
-      if (Number(transaction.amount) !== Number(payment.amount) * 100) {
-        await db.query(
-          `
-            UPDATE payments
-            SET
-              reconciliation_status =
-                'manual_review',
-
-              updated_at = NOW()
-
-            WHERE id = $1
-          `,
-          [payment.id],
-        );
-
+      if (["failed", "abandoned", "reversed", "refunded", "partially_refunded"].includes(result.status)) {
         continue;
       }
-
-      /*
-       * Now safely run the exact same
-       * idempotent payment confirmation
-       * process.
-       */
-
-      await processSuccessfulPayment(payment.payment_reference);
 
       await db.query(
         `
           UPDATE payments
           SET
-            reconciliation_status =
-              'reconciled',
-
+            reconciliation_status = 'pending',
             updated_at = NOW()
-
           WHERE id = $1
+            AND status = 'pending'
+            AND reconciliation_status = 'processing'
         `,
         [payment.id],
       );
     } catch (error) {
-      console.error(
-        `Reconciliation failed for ${payment.payment_reference}:`,
-        error.message,
-      );
+      const attempt = Number(payment.reconciliation_attempts || 0) + 1;
+      const needsReview = attempt >= 5;
 
-      await db.query(
-        `
-          UPDATE payments
-          SET
-            reconciliation_status =
-              CASE
-                WHEN reconciliation_attempts >= 5
-                  THEN 'manual_review'
-                ELSE 'pending'
+      try {
+        await db.query(
+          `
+            UPDATE payments
+            SET
+              reconciliation_status = $2,
+              reconciliation_reason = CASE
+                WHEN $2 = 'manual_review'
+                  THEN 'Repeated payment verification or database errors require review.'
+                ELSE reconciliation_reason
               END,
+              updated_at = NOW()
+            WHERE id = $1
+              AND status = 'pending'
+              AND reconciliation_status = 'processing'
+          `,
+          [payment.id, needsReview ? "manual_review" : "pending"],
+        );
+      } catch {
+        console.error("Could not persist payment reconciliation failure state.", {
+          paymentReference: payment.payment_reference,
+        });
+      }
 
-            updated_at = NOW()
-
-          WHERE id = $1
-        `,
-        [payment.id],
-      );
+      console.error("Payment reconciliation attempt failed.", {
+        paymentReference: payment.payment_reference,
+        ...safeErrorDetails(error),
+      });
     }
   }
 }

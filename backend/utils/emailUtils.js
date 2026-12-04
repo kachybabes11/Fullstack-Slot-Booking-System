@@ -1,6 +1,6 @@
 import crypto from "crypto";
-import axios from "axios";
 import resend from "../services/resend.js";
+import { safeErrorDetails } from "./safeErrorDetails.js";
 
 export function escapeHtml(value) {
   return String(value ?? "")
@@ -39,13 +39,13 @@ export async function sendEmailSafe({ to, subject, html, text, from }) {
     });
 
     if (error) {
-      console.error("Resend delivery error:", error);
+      console.error("Resend delivery failed.", safeErrorDetails(error));
       return { sent: false, reason: "provider error" };
     }
 
     return { sent: true };
   } catch (error) {
-    console.error("Email send failed:", error);
+    console.error("Email send failed.", safeErrorDetails(error));
     return { sent: false, reason: "exception" };
   }
 }

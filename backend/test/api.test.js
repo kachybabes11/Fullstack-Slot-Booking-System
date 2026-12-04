@@ -3,6 +3,8 @@ import { after, before, test } from "node:test";
 
 process.env.GOOGLE_CLIENT_ID = "";
 process.env.GOOGLE_CLIENT_SECRET = "";
+process.env.FRONTEND_URL = "http://localhost:5173";
+process.env.CORS_ORIGINS = "http://localhost:5173";
 
 const { default: app } = await import("../app.js");
 let server;

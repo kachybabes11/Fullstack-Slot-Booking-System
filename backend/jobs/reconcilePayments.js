@@ -1,4 +1,5 @@
 import { reconcilePendingPayments } from "../services/reconciliationService.js";
+import { safeErrorDetails } from "../utils/safeErrorDetails.js";
 
 export async function runPaymentReconciliation() {
   try {
@@ -8,6 +9,6 @@ export async function runPaymentReconciliation() {
 
     console.log("Payment reconciliation complete.");
   } catch (error) {
-    console.error("Payment reconciliation failed:", error);
+    console.error("Payment reconciliation failed.", safeErrorDetails(error));
   }
 }

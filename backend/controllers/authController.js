@@ -27,6 +27,14 @@ import {
 const SALT_ROUNDS = 15;
 const GOOGLE_AUTH_CODE_TTL_MS = 60 * 1000;
 
+function getFrontendUrl() {
+  const frontendUrl = process.env.FRONTEND_URL?.trim();
+  if (!frontendUrl) {
+    throw new Error("FRONTEND_URL is required for frontend links and redirects.");
+  }
+  return frontendUrl;
+}
+
 function authResponse(user) {
   return {
     success: true,
@@ -172,13 +180,14 @@ export async function forgotPassword(req, res, next) {
 
     await createPasswordResetToken(user.id, tokenHash, expiresAt);
 
-    const frontendUrl = String(process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
-    const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+    const resetUrl = new URL("/reset-password", getFrontendUrl());
+    resetUrl.searchParams.set("token", rawToken);
+    const resetUrlString = resetUrl.toString();
     await sendEmailSafe({
       to: user.email,
       subject: "Reset your password",
-      html: `<p>Hello,</p><p>Use the link below to reset your password:</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
-      text: `Use this link to reset your password: ${resetUrl}`,
+      html: `<p>Hello,</p><p>Use the link below to reset your password:</p><p><a href="${resetUrlString}">${resetUrlString}</a></p>`,
+      text: `Use this link to reset your password: ${resetUrlString}`,
     });
 
     return res.json({
@@ -281,8 +290,10 @@ export function googleCallback(req, res, next) {
       const expiresAt = new Date(Date.now() + GOOGLE_AUTH_CODE_TTL_MS);
       await createGoogleAuthCode(user.id, codeHash, expiresAt);
 
-      const frontendUrl = String(process.env.FRONTEND_URL || "http://localhost:5173");
-      const callbackUrl = new URL("/auth/google/callback", frontendUrl);
+      const callbackUrl = new URL(
+        "/auth/google/callback",
+        getFrontendUrl(),
+      );
       callbackUrl.searchParams.set("code", code);
 
       return res.redirect(callbackUrl.toString());

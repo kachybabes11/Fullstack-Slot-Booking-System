@@ -4,6 +4,7 @@ import { findAllPackages, findPackageBySlug } from "../models/packageModel.js";
 import { serializePackage } from "../services/packageService.js";
 import { getAdminDashboardData } from "../services/adminDashboardService.js";
 import bookingRules from "../seeds/bookingRules.js";
+import { safeErrorDetails } from "../utils/safeErrorDetails.js";
 
 export const getHomePage = async (req, res) => {
   try {
@@ -18,7 +19,7 @@ export const getHomePage = async (req, res) => {
       essentialPackages: result.rows.map(serializePackage),
     });
   } catch (error) {
-    console.error("Error loading home page:", error);
+    console.error("Error loading home page.", safeErrorDetails(error));
 
     res.status(500).render("errors/error", {
       message: "Unable to load the home page.",
@@ -38,7 +39,7 @@ export const getPackagesPage = async (req, res) => {
       packages: result.rows.map(serializePackage),
     });
   } catch (error) {
-    console.error("Error loading packages page:", error);
+    console.error("Error loading packages page.", safeErrorDetails(error));
 
     res.status(500).render("errors/error", {
       message: "Unable to load the packages page.",
@@ -50,7 +51,7 @@ export const getPrivacyPolicyPage = (req, res) => {
     try {
         res.render("privacy-policy");
     } catch (error) {
-        console.error("Error loading privacy policy page:", error);
+        console.error("Error loading privacy policy page.", safeErrorDetails(error));
         res.status(500).render("errors/error", {
             message: "Unable to load the privacy policy page.",
         });
@@ -61,7 +62,7 @@ export const getContactPage = (req, res) => {
     try {
         res.render("contact");
     } catch (error) {
-        console.error("Error loading contact page:", error);
+        console.error("Error loading contact page.", safeErrorDetails(error));
         res.status(500).render("errors/error", {
             message: "Unable to load the contact page.",
         });
@@ -77,7 +78,7 @@ export const getProfilePage = (req, res) => {
       res.redirect("/login");
     }
   } catch (error) {
-    console.error("Error loading profile page:", error);
+    console.error("Error loading profile page.", safeErrorDetails(error));
     res.status(500).render("errors/error", {
       message: "Unable to load the profile page.",
         });
@@ -102,7 +103,7 @@ export async function getHourlyPackagePage(req, res) {
       pkg: serializePackage(pkg),
     });
   } catch (error) {
-    console.error("Error loading hourly packages page:", error);
+    console.error("Error loading hourly packages page.", safeErrorDetails(error));
     res.status(500).render("errors/error");
   }
 }
@@ -125,7 +126,7 @@ export async function getCorporatePackagePage(req, res) {
       pkg: serializePackage(pkg),
     });
   } catch (error) {
-    console.error("Error loading corporate packages page:", error);
+    console.error("Error loading corporate packages page.", safeErrorDetails(error));
     res.status(500).render("errors/error");
   }
 }
@@ -152,7 +153,7 @@ export async function getBookingPage(req, res, next) {
       flashMessages: req.session?.messages || [],
     });
   } catch (error) {
-    console.error("Error loading booking page:", error);
+    console.error("Error loading booking page.", safeErrorDetails(error));
     next(error);
   }
 }
@@ -164,7 +165,7 @@ export async function getPackageDetailPage(req, res, next) {
     if (!pkg) return res.status(404).render("errors/404");
     res.render("packages/package", { pkg });
   } catch (error) {
-    console.error("Error loading package detail page:", error);
+    console.error("Error loading package detail page.", safeErrorDetails(error));
     next(error);
   }
 };
@@ -174,7 +175,7 @@ export async function getAdminPage(req, res) {
     const dashboard = await getAdminDashboardData();
     return res.render("admin/admin-bookings", dashboard);
   } catch (error) {
-    console.error("Error loading admin page:", error);
+    console.error("Error loading admin page.", safeErrorDetails(error));
     res.status(500).render("errors/500");
   }
 }

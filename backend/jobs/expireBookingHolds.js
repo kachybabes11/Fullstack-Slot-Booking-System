@@ -1,4 +1,5 @@
 import db from "../config/db.js";
+import { safeErrorDetails } from "../utils/safeErrorDetails.js";
 
 export async function expireBookingHolds() {
   try {
@@ -19,6 +20,6 @@ export async function expireBookingHolds() {
       console.log(`⏱️ Expired ${result.rowCount} booking hold(s).`);
     }
   } catch (error) {
-    console.error("Failed to expire booking holds:", error);
+    console.error("Failed to expire booking holds.", safeErrorDetails(error));
   }
 }

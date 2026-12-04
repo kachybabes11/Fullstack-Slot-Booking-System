@@ -39,7 +39,7 @@ const primaryConfig = process.env.DATABASE_URL
   ? {
       connectionString: process.env.DATABASE_URL,
       ssl: {
-        rejectUnauthorized: false,
+        rejectUnauthorized: process.env.PG_SSL_REJECT_UNAUTHORIZED !== "false",
       },
     }
   : null;
@@ -50,41 +50,12 @@ const fallbackPool = fallbackConfig ? new Pool(fallbackConfig) : null;
 let activePool = primaryPool || fallbackPool;
 let activeName = primaryPool ? "primary" : fallbackPool ? "fallback" : null;
 
-function logFallback(error) {
-  console.warn(
-    "[DB] Primary database unavailable. Falling back to local database.",
-    error?.message || error,
-  );
-}
-
-function switchToFallback(error) {
-  if (!fallbackPool || activePool === fallbackPool) {
-    throw error;
-  }
-
-  logFallback(error);
-
-  activePool = fallbackPool;
-  activeName = "fallback";
-
-  return activePool;
-}
-
 async function query(...args) {
   if (!activePool) {
     throw new Error("No database connection is configured.");
   }
 
-  try {
-    return await activePool.query(...args);
-  } catch (error) {
-    if (primaryPool && fallbackPool && activePool === primaryPool) {
-      const pool = switchToFallback(error);
-      return pool.query(...args);
-    }
-
-    throw error;
-  }
+  return activePool.query(...args);
 }
 
 async function connect() {

@@ -1,7 +1,9 @@
 import {
   initializePayment,
+  getPaymentConfirmation,
   processPaymentCallback,
   processSuccessfulPayment,
+  recordPaystackPaymentIssue,
   verifyPaystackWebhookSignature,
 } from "../services/paymentService.js";
 
@@ -20,7 +22,7 @@ function redirectToPaymentResult(res, path, query = {}) {
     return res.redirect(303, destination);
   }
 
-  return res.redirect(303, `http://localhost:5173${destination}`);
+  throw new Error("FRONTEND_URL is required for payment result redirects.");
 }
 
 export async function initializePaymentController(req, res, next) {
@@ -56,15 +58,36 @@ export async function paymentCallbackController(req, res) {
       });
     }
 
+    if (result.duplicateSuccessfulPayment && result.booking?.booking_reference) {
+      return redirectToPaymentResult(res, "/payment/success", {
+        bookingReference: result.booking.booking_reference,
+        reference,
+        review: "duplicate",
+      });
+    }
+
+    if (result.requiresManualReview) {
+      return redirectToPaymentResult(res, "/payment/failed", {
+        reference,
+        status: "payment_received_review",
+      });
+    }
+
     if (!result.booking?.booking_reference) {
-      throw new Error("Payment was verified, but the booking could not be loaded.");
+      return redirectToPaymentResult(res, "/payment/failed", {
+        reference,
+        status: "verification_pending",
+      });
     }
 
     return redirectToPaymentResult(res, "/payment/success", {
       bookingReference: result.booking.booking_reference,
     });
   } catch (error) {
-    console.error(`Payment callback failed for ${reference}:`, error);
+    console.error("Payment callback verification or processing failed.", {
+      code: error?.code,
+      httpStatus: error?.response?.status,
+    });
     return redirectToPaymentResult(res, "/payment/failed", {
       reference,
       status: "verification_pending",
@@ -72,19 +95,78 @@ export async function paymentCallbackController(req, res) {
   }
 }
 
-export async function paystackWebhookController(req, res, next) {
+export async function paymentConfirmationController(req, res, next) {
+  try {
+    const bookingReference = String(req.params.bookingReference || "").trim();
+    if (!bookingReference) {
+      return res.status(400).json({
+        success: false,
+        message: "Booking reference is required.",
+      });
+    }
+
+    const confirmation = await getPaymentConfirmation(bookingReference);
+    if (!confirmation) {
+      return res.status(404).json({
+        success: false,
+        message: "Payment confirmation was not found.",
+      });
+    }
+
+    return res.json({ success: true, confirmation });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function paystackWebhookController(req, res) {
   try {
     const signature = req.headers["x-paystack-signature"];
     if (!req.rawBody) return res.status(400).send("Raw webhook body unavailable.");
     if (!verifyPaystackWebhookSignature(req.rawBody, signature)) {
       return res.status(401).send("Invalid webhook signature.");
     }
-    if (req.body.event === "charge.success" && req.body.data?.reference) {
-      await processSuccessfulPayment(req.body.data.reference);
+
+    const event = String(req.body.event || "");
+    const data = req.body.data || {};
+    const reference = String(
+      data.reference ||
+        data.transaction?.reference ||
+        data.transaction_reference ||
+        "",
+    ).trim();
+
+    if (event === "charge.success") {
+      if (!reference) return res.status(400).send("Payment reference unavailable.");
+      await processSuccessfulPayment(reference);
+    } else if (
+      [
+        "charge.reversed",
+        "charge.dispute.create",
+        "charge.dispute.resolve",
+        "refund.processed",
+      ].includes(event)
+    ) {
+      if (!reference) return res.status(400).send("Payment reference unavailable.");
+      const status =
+        event === "charge.dispute.create" || event === "charge.dispute.resolve"
+          ? "disputed"
+          : event === "refund.processed"
+            ? "refund_processed"
+            : "reversed";
+      await recordPaystackPaymentIssue(reference, {
+        status,
+        reason: `Paystack event requires review: ${event}.`,
+        refundAmount: Number(data.amount),
+      });
     }
+
     return res.sendStatus(200);
   } catch (error) {
-    console.error("Paystack webhook error:", error);
+    console.error("Paystack webhook processing failed.", {
+      code: error?.code,
+      httpStatus: error?.response?.status,
+    });
     return res.sendStatus(500);
   }
 }
