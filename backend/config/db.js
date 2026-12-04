@@ -35,10 +35,7 @@ const fallbackConfig =
       }
     : null;
 
-const usePrimaryDatabase =
-  process.env.NODE_ENV === "production" || !fallbackConfig;
-
-const primaryConfig = usePrimaryDatabase && process.env.DATABASE_URL
+const primaryConfig = process.env.DATABASE_URL
   ? {
       connectionString: process.env.DATABASE_URL,
       ssl: {
