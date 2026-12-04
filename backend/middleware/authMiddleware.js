@@ -1,4 +1,5 @@
 import { getUserById } from "../models/authModel.js";
+import { isAdminUser } from "../utils/adminAccess.js";
 import { verifyAccessToken } from "../utils/authToken.js";
 
 export function ensureAuthenticated(req, res, next) {
@@ -45,7 +46,7 @@ export function ensureAuthenticated(req, res, next) {
 }
 
 export function ensureAdmin(req, res, next) {
-  if (req.user?.is_admin === true || req.user?.role === "admin") {
+  if (isAdminUser(req.user)) {
     return next();
   }
 

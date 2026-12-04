@@ -1,4 +1,5 @@
 import { ArrowUpRight, Clock3, Mail, MessageCircle } from "lucide-react";
+import { FaTiktok, FaInstagram } from "react-icons/fa";
 import { Link } from "react-router-dom";
 
 const contactOptions = [
@@ -65,12 +66,28 @@ export function ContactPage() {
             rel="noreferrer"
           >
             <span className="contact-card__icon contact-card__icon--wordmark">
-              IG
+              <FaInstagram aria-hidden="true" size={20} />
             </span>
             <span>
               <small>Instagram</small>
               <strong>@reelsbytuzzy</strong>
               <span className="contact-card__detail">See our recent work</span>
+            </span>
+            <ArrowUpRight aria-hidden="true" size={18} />
+          </a>
+          <a
+            className="contact-card"
+            href="https://tiktok.com/@reelsbytuzzy"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span className="contact-card__icon">
+              <FaTiktok aria-hidden="true" size={20} />
+            </span>
+            <span>
+              <small>TikTok</small>
+              <strong>@reelsbytuzzy</strong>
+              <span className="contact-card__detail">See our latest videos</span>
             </span>
             <ArrowUpRight aria-hidden="true" size={18} />
           </a>

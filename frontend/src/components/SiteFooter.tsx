@@ -1,30 +1,38 @@
 import { Link } from "react-router-dom";
+import {
+  FaEnvelope,
+  FaFacebookF,
+  FaInstagram,
+  FaTiktok,
+  FaWhatsapp,
+} from "react-icons/fa";
+
 
 const socialLinks = [
   {
     label: "WhatsApp",
     href: "https://wa.me/2347059975472",
-    image: "/assets/whatsapp-logo.avif",
+    icon: FaWhatsapp,
   },
   {
     label: "Instagram",
     href: "https://instagram.com/reelsbytuzzy",
-    image: "/assets/instagram_logo.jpg",
+    icon: FaInstagram,
   },
   {
     label: "TikTok",
     href: "https://tiktok.com/@reelsbytuzzy",
-    image: "/assets/tik-tok-logo_578229-290.avif",
+    icon: FaTiktok,
   },
   {
     label: "Facebook",
     href: "https://www.facebook.com/share/199FvqFAQV/?mibextid=wwXIfr",
-    image: "/assets/Logo_de_Facebook.png",
+    icon: FaFacebookF,
   },
   {
     label: "Email",
     href: "mailto:reelsbytuzzy@gmail.com",
-    image: "/assets/gmail_logo.webp",
+    icon: FaEnvelope,
   },
 ];
 
@@ -40,7 +48,7 @@ export default function SiteFooter() {
             <p>Thoughtful films for the moments you want to keep.</p>
             <h2>Connect with us</h2>
             <div className="site-footer__socials">
-              {socialLinks.map(({ label, href, image }) => (
+              {socialLinks.map(({ label, href, icon: Icon }) => (
                 <a
                   href={href}
                   key={label}
@@ -48,7 +56,7 @@ export default function SiteFooter() {
                   target={href.startsWith("http") ? "_blank" : undefined}
                   rel={href.startsWith("http") ? "noreferrer" : undefined}
                 >
-                  <img src={image} alt="" loading="lazy" />
+                  <Icon aria-hidden="true" />
                 </a>
               ))}
             </div>
@@ -87,7 +95,7 @@ export default function SiteFooter() {
         rel="noreferrer"
         aria-label="Chat with Reels by Tuzzy on WhatsApp"
       >
-        <img src="/assets/whatsapp-logo.avif" alt="" />
+        <FaWhatsapp aria-hidden="true" />
       </a>
     </>
   );

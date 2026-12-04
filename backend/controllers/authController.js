@@ -16,6 +16,10 @@ import {
 
 import { sendEmailSafe } from "../utils/emailUtils.js";
 import {
+  isAdminUser,
+  isConfiguredAdminEmail,
+} from "../utils/adminAccess.js";
+import {
   ACCESS_TOKEN_TTL_SECONDS,
   createAccessToken,
 } from "../utils/authToken.js";
@@ -32,7 +36,7 @@ function authResponse(user) {
     user: {
       id: user.id,
       email: user.email,
-      isAdmin: user.is_admin === true || user.role === "admin",
+      isAdmin: isAdminUser(user),
     },
   };
 }
@@ -66,6 +70,13 @@ export async function register(req, res, next) {
       return res.status(400).json({
         success: false,
         message: "Password must be at least 8 characters long.",
+      });
+    }
+
+    if (isConfiguredAdminEmail(email)) {
+      return res.status(403).json({
+        success: false,
+        message: "This email is reserved for administrator sign-in.",
       });
     }
 
@@ -125,7 +136,7 @@ export function getCurrentUser(req, res) {
     user: {
       id: req.user.id,
       email: req.user.email,
-      isAdmin: req.user.is_admin === true || req.user.role === "admin",
+      isAdmin: isAdminUser(req.user),
     },
   });
 }
