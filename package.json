@@ -2,12 +2,16 @@
   "name": "reelsbytuzzy",
   "version": "1.0.0",
   "description": "",
-  "main": "app.js",
+  "main": "backend/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon server.js",
-    "start": "node server.js",
-    "seed": "node seeds/seed.js"
+    "test": "node --test backend/test/api.test.js backend/test/authToken.test.js",
+    "dev": "node --watch backend/server.js",
+    "build": "npm ci --prefix frontend --include=dev && npm run build --prefix frontend",
+    "start": "node backend/server.js",
+    "seed": "node backend/seeds/seed.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   },
   "keywords": [],
   "author": "",
@@ -21,10 +25,11 @@
     "cookie-parser": "^1.4.7",
     "csurf": "^1.11.0",
     "dotenv": "^17.4.2",
-    "ejs": "^6.0.1",
     "express": "^5.2.1",
     "express-session": "^1.19.0",
     "express-validator": "^7.3.2",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.2",
     "nodemailer": "^9.0.3",
     "passport": "^0.7.0",
     "passport-google-oauth2": "^0.2.0",
