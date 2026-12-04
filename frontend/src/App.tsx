@@ -11,6 +11,7 @@ import { ContactPage, PrivacyPage } from "./pages/InfoPages";
 import HomePage from "./pages/HomePage";
 import NotFoundPage from "./pages/NotFoundPage";
 import PackagesPage from "./pages/PackagesPage";
+import { PaymentFailurePage, PaymentSuccessPage } from "./pages/PaymentResultPages";
 import "./site.css";
 
 const queryClient = new QueryClient({
@@ -42,6 +43,8 @@ function AppLayout() {
         <Route path="/" element={<HomePage />} />
         <Route path="/packages" element={<PackagesPage />} />
         <Route path="/bookings" element={<BookingPage />} />
+        <Route path="/payment/success" element={<PaymentSuccessPage />} />
+        <Route path="/payment/failed" element={<PaymentFailurePage />} />
         <Route path="/login" element={<SignInPage />} />
         <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
         <Route path="/admin" element={<AdminPage />} />

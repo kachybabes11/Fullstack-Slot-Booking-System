@@ -1,8 +1,27 @@
 import {
   initializePayment,
+  processPaymentCallback,
   processSuccessfulPayment,
   verifyPaystackWebhookSignature,
 } from "../services/paymentService.js";
+
+function redirectToPaymentResult(res, path, query = {}) {
+  const queryString = new URLSearchParams(
+    Object.entries(query).filter(([, value]) => value !== undefined && value !== ""),
+  ).toString();
+  const destination = `${path}${queryString ? `?${queryString}` : ""}`;
+  const frontendUrl = process.env.FRONTEND_URL?.trim();
+
+  if (frontendUrl) {
+    return res.redirect(303, new URL(destination, frontendUrl).toString());
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    return res.redirect(303, destination);
+  }
+
+  return res.redirect(303, `http://localhost:5173${destination}`);
+}
 
 export async function initializePaymentController(req, res, next) {
   try {
@@ -17,36 +36,39 @@ export async function initializePaymentController(req, res, next) {
   }
 }
 
-export async function paymentCallbackController(req, res, next) {
+export async function paymentCallbackController(req, res) {
+  const reference = String(
+    req.query.reference || req.query.trxref || "",
+  ).trim();
+
+  if (!reference) {
+    return redirectToPaymentResult(res, "/payment/failed", {
+      status: "missing_reference",
+    });
+  }
+
   try {
-    const reference = String(
-      req.query.reference || req.query.trxref || "",
-    ).trim();
-    if (!reference) {
-      return res.status(400).render("thank-you", { success: false, message: "No payment reference was provided." });
+    const result = await processPaymentCallback(reference);
+    if (!result.success) {
+      return redirectToPaymentResult(res, "/payment/failed", {
+        reference,
+        status: result.status,
+      });
     }
-    const result = await processSuccessfulPayment(reference);
-    const booking = result.booking;
-    if (!booking) {
-      const error = new Error(
-        "Payment was verified, but the booking record could not be loaded.",
-      );
-      error.statusCode = 500;
-      throw error;
+
+    if (!result.booking?.booking_reference) {
+      throw new Error("Payment was verified, but the booking could not be loaded.");
     }
-    return res.render("thank-you", {
-      success: true,
-      message: "Your payment was verified and your booking is confirmed.",
-      bookingReference: booking?.booking_reference,
-      packageName: booking?.package_name,
-      paymentStatus: booking?.payment_status,
-      bookingDate: booking?.booking_date,
-      selectedWeddingEvents: booking?.selected_wedding_events || [],
-      selectedEventDates: booking?.selected_event_dates || {},
-      selectedEventTimes: booking?.selected_event_times || {},
+
+    return redirectToPaymentResult(res, "/payment/success", {
+      bookingReference: result.booking.booking_reference,
     });
   } catch (error) {
-    return next(error);
+    console.error(`Payment callback failed for ${reference}:`, error);
+    return redirectToPaymentResult(res, "/payment/failed", {
+      reference,
+      status: "verification_pending",
+    });
   }
 }
 

@@ -58,3 +58,14 @@ test("development frontend can make an API preflight request", async () => {
     "http://localhost:5173",
   );
 });
+
+test("payment callback without a reference redirects to the failure page", async () => {
+  const response = await fetch(`${baseUrl}/api/payments/callback`, {
+    redirect: "manual",
+  });
+
+  assert.equal(response.status, 303);
+  const location = new URL(response.headers.get("location"));
+  assert.equal(location.pathname, "/payment/failed");
+  assert.equal(location.searchParams.get("status"), "missing_reference");
+});

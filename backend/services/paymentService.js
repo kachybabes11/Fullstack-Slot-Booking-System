@@ -9,6 +9,19 @@ import { createPayment } from "../models/paymentModel.js";
 
 import { generatePaymentReference } from "../utils/paymentReference.js";
 
+function getPaymentCallbackUrl() {
+  const callbackUrl = process.env.PAYSTACK_CALLBACK_URL?.trim();
+  if (callbackUrl) return callbackUrl;
+
+  const frontendUrl = process.env.FRONTEND_URL?.trim();
+  if (frontendUrl) {
+    return new URL("/api/payments/callback", frontendUrl).toString();
+  }
+
+  throw new Error(
+    "Set PAYSTACK_CALLBACK_URL or FRONTEND_URL to receive Paystack payment confirmations.",
+  );
+}
 
 export async function initializePayment({ holdToken }) {
   const hold = await findActiveHoldByToken(holdToken);
@@ -50,7 +63,7 @@ export async function initializePayment({ holdToken }) {
 
     reference,
 
-    callback_url: process.env.PAYSTACK_CALLBACK_URL,
+    callback_url: getPaymentCallbackUrl(),
 
     metadata: {
       holdToken,
@@ -134,14 +147,7 @@ export function verifyPaystackWebhookSignature(rawBody, signature) {
   return actual.length === expected.length && crypto.timingSafeEqual(expected, actual);
 }
 
-export async function processSuccessfulPayment(reference) {
-  /*
-   * Paystack is the external source we
-   * independently verify.
-   */
-
-  const paystackTransaction = await verifyPaystackTransaction(reference);
-
+async function processVerifiedSuccessfulPayment(reference, paystackTransaction) {
   if (paystackTransaction.status !== "success") {
     throw new Error("Payment has not been completed.");
   }
@@ -489,4 +495,46 @@ export async function processSuccessfulPayment(reference) {
   } finally {
     client.release();
   }
+}
+
+export async function processSuccessfulPayment(reference) {
+  const paystackTransaction = await verifyPaystackTransaction(reference);
+  return processVerifiedSuccessfulPayment(reference, paystackTransaction);
+}
+
+export async function processPaymentCallback(reference) {
+  const paystackTransaction = await verifyPaystackTransaction(reference);
+
+  if (paystackTransaction.status !== "success") {
+    if (["failed", "abandoned", "reversed"].includes(paystackTransaction.status)) {
+      await db.query(
+        `
+          UPDATE payments
+          SET
+            status = 'failed',
+            gateway_response = COALESCE($2, gateway_response),
+            channel = COALESCE($3, channel),
+            verified_at = NOW(),
+            updated_at = NOW()
+          WHERE payment_reference = $1
+            AND status <> 'successful'
+        `,
+        [
+          reference,
+          paystackTransaction.gateway_response || null,
+          paystackTransaction.channel || null,
+        ],
+      );
+    }
+
+    return {
+      success: false,
+      status: paystackTransaction.status || "pending",
+    };
+  }
+
+  return {
+    success: true,
+    ...(await processVerifiedSuccessfulPayment(reference, paystackTransaction)),
+  };
 }

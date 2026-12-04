@@ -1029,6 +1029,30 @@ img {
   line-height: 1.7;
 }
 
+.payment-result__icon {
+  width: 3rem;
+  height: 3rem;
+}
+
+.payment-result__icon--success {
+  color: #21864b;
+}
+
+.payment-result__icon--failure {
+  color: #bd493b;
+}
+
+.payment-result__reference {
+  overflow-wrap: anywhere;
+}
+
+.payment-result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
 .booking-page__intro {
   margin-bottom: 1.5rem;
 }
